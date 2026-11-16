@@ -244,12 +244,21 @@
   /* ---------- 導覽 ---------- */
   var cur = { v: 'projects' };
   try { history.scrollRestoration = 'manual'; } catch (e) {}
+  /* 記住每一頁離開時的捲動位置，返回時捲回原處（照片載入撐開版面後再對一次） */
   function go(state, replace) {
+    if (!replace) try { history.replaceState(Object.assign({}, history.state || cur, { sy: window.scrollY }), ''); } catch (e) {}
     cur = state;
     try { history[replace ? 'replaceState' : 'pushState'](state, ''); } catch (e) {}
     render();
   }
-  window.addEventListener('popstate', function (e) { cur = e.state || { v: 'projects' }; render(); });
+  window.addEventListener('popstate', function (e) {
+    cur = e.state || { v: 'projects' }; var sy = cur.sy || 0;
+    render();
+    if (sy) {
+      window.scrollTo(0, sy);
+      [120, 400, 900].forEach(function (t) { setTimeout(function () { if (cur.sy === sy && Math.abs(window.scrollY - sy) > 4 && window.scrollY < sy) window.scrollTo(0, sy); }, t); });
+    }
+  });
   $('navBack').addEventListener('click', function () { history.back(); });
   var VIEWS = ['vProjects', 'vProject', 'vWork', 'vForm', 'vMaterials', 'vMatItem', 'vMatImport', 'vPreview', 'vDwgs', 'vDwg', 'vStd', 'vDocs', 'vDocEdit', 'vDaily', 'vDailyEdit', 'vField', 'vDrImport', 'vWorks', 'vInEdit'];
   function show(id) { VIEWS.forEach(function (v) { $(v).hidden = v !== id; }); window.scrollTo(0, 0); }
@@ -806,6 +815,10 @@
     $('phMsg').textContent = ''; renderPhotoGrid(); pinInfo();
     show('vForm');
     sizePad('sigInspector'); sizePad('sigFixer');
+    if (cur.focus === 'fix' && !cur.sy) {
+      var fx = [$('phasedFix'), $('singleResult')].filter(function (x) { return x && !x.hidden; })[0];
+      if (fx) setTimeout(function () { window.scrollTo(0, fx.getBoundingClientRect().top + window.scrollY - 84); fx.classList.remove('flash'); void fx.offsetWidth; fx.classList.add('flash'); setTimeout(function () { fx.classList.remove('flash'); }, 2400); }, 60);
+    }
   }
   ['location', 'checkDate', 'fixDate', 'fixPerson'].forEach(function (id) {
     $(id).addEventListener('input', function () { R()[id] = $(id).value; save(); });
@@ -3055,7 +3068,7 @@
         var m = w.kind === 'matform' && matById(p, r.mid), st = recState(w, r), single = !isFix(w);
         if (r.hand && st !== 'ng' && st !== 'fixed') st = 'hand';
         if (w.kind === 'matform') usedMat[r.mid] = 1;
-        var row = { date: r.checkDate, no: recCode(p, w, r), name: w.kind === 'matform' ? (m ? m.name : '材料') + '進場抽查' : w.kind === 'phased' ? w.name + PH_SHORT[r.phase] + '抽查' : w.name, loc: r.location || '', st: st };
+        var row = { wid: w.id, rid: r.id, date: r.checkDate, no: recCode(p, w, r), name: w.kind === 'matform' ? (m ? m.name : '材料') + '進場抽查' : w.kind === 'phased' ? w.name + PH_SHORT[r.phase] + '抽查' : w.name, loc: r.location || '', st: st };
         (w.kind === 'matform' ? mats : cons).push(row);
         if (st === 'ng' || st === 'fixed') {
           var items = [];
@@ -3063,7 +3076,7 @@
           else effGroups(w, r).forEach(function (g) { g.items.forEach(function (it) { if (it.c.r === 'ng') items.push(it.name + (it.c.note ? '（' + it.c.note + '）' : '')); }); });
           if (!items.length && r.remark) items.push(r.remark);
           var fd = single ? (r.reTime || '').slice(0, 10) : r.fixDate;
-          defs.push({ date: r.checkDate, no: row.no, name: row.name, loc: row.loc, txt: items.join('；'), st: st, fd: st === 'fixed' ? fd : '', w: w, r: r, single: single, fixed: st === 'fixed' ? '已改善' + (fd ? ' ' + roc(fd, '/') : '') : (!single && r.fix === 'track' ? '追蹤改善中' : '未改善') });
+          defs.push({ wid: w.id, rid: r.id, date: r.checkDate, no: row.no, name: row.name, loc: row.loc, txt: items.join('；'), st: st, fd: st === 'fixed' ? fd : '', w: w, r: r, single: single, fixed: st === 'fixed' ? '已改善' + (fd ? ' ' + roc(fd, '/') : '') : (!single && r.fix === 'track' ? '追蹤改善中' : '未改善') });
         }
       });
     });
@@ -3114,11 +3127,18 @@
     var re = x.st === 'fixed' ? '合格' : x.single && r.re === 'ng' ? '不合格，持續追蹤' : !x.single && r.fix === 'track' ? '追蹤改善中' : '待複查';
     return { method: method, dl: dl, re: re, late: x.st !== 'fixed' && dl && dl < to };
   }
+  /* 總表上的列（螢幕上）可點，開啟該表單並捲到缺失複查；印出與 PDF 不受影響 */
+  function openAttr(x) { return x && x.wid && x.rid ? ' data-open="' + x.wid + '|' + x.rid + '" title="點一下開啟這張表單（修改、填複驗）"' : ''; }
+  $('paper').addEventListener('click', function (e) {
+    if (cur.v !== 'sumPrint') return;
+    var t = e.target.closest('[data-open]'); if (!t) return;
+    var a = t.dataset.open.split('|'); go({ v: 'form', pid: cur.pid, wid: a[0], rid: a[1], focus: 'fix' });
+  });
   function renderNgPrint(p, to, d) {
     var I = p.info, list = d.defs, fx = list.filter(function (x) { return x.st === 'fixed'; }).length, late = 0;
     var rows = list.map(function (x, i) {
       var f = defInfo(x, to); if (f.late) late++;
-      return '<tr><td class="c">' + (i + 1) + '</td><td class="c">' + esc(x.no) + '</td><td class="c">' + roc(x.date, '/') + '</td><td>' + esc(x.name) + '</td><td class="c">' + esc(x.loc) + '</td><td>' + esc(x.txt) + '</td>' +
+      return '<tr' + openAttr(x) + '><td class="c">' + (i + 1) + '</td><td class="c">' + esc(x.no) + '</td><td class="c">' + roc(x.date, '/') + '</td><td>' + esc(x.name) + '</td><td class="c">' + esc(x.loc) + '</td><td>' + esc(x.txt) + '</td>' +
         '<td class="c">' + esc(f.method) + '</td><td class="c">' + (f.late ? '<b class="sum-ng">' + roc(f.dl, '/') + '<br>逾期</b>' : roc(f.dl, '/')) + '</td><td class="c">' + (x.fd ? roc(x.fd, '/') : '') + '</td>' +
         '<td class="c">' + (x.st === 'fixed' ? esc(f.re) : '<b class="sum-ng">' + esc(f.re) + '</b>') + '</td></tr>';
     }).join('');
@@ -3129,7 +3149,7 @@
       (list.length ? '<table class="sum"><colgroup><col style="width:4%"><col style="width:10%"><col style="width:8%"><col style="width:14%"><col style="width:8%"><col style="width:22%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:9%"></colgroup>' +
         '<thead><tr><th>項次</th><th>表單編號</th><th>發現日期</th><th>工項名稱</th><th>位置</th><th>缺失內容</th><th>處理方式</th><th>改善期限</th><th>改善完成日</th><th>複查結果</th></tr></thead><tbody>' + rows + '</tbody></table>'
         : '<p class="sum-none">截至本日尚無缺失紀錄。</p>') + foot();
-    $('printHint').textContent = '紙張選 A4 橫向、邊界「預設」。「另存 PDF」會直接下載檔案，不經過列印視窗。';
+    $('printHint').textContent = '紙張選 A4 橫向、邊界「預設」。「另存 PDF」會直接下載檔案，不經過列印視窗。' + '　點表格中的列（追蹤紀錄為整頁）可直接開啟那張表單，修改或填複驗。';
     setDocName('施工不合格管制總表_' + (I.name || '') + '_截至' + roc(to, '.'));
   }
   function renderTrackPrint(p, to, d) {
@@ -3140,7 +3160,7 @@
       var f = defInfo(x, to), r = x.r || {}, phs = r.photos || [];
       var aft = phs.filter(function (q) { return /改善後|改善完成|完成後|複查/.test(q.cap || ''); }), bef = phs.filter(function (q) { return aft.indexOf(q) < 0; });
       var fixer = x.single ? '' : esc(r.fixPerson || I.inspector || '') + ' ' + (r.sig && r.sig.sigFixer ? sigImg(r, 'sigFixer') : '');
-      return '<section' + (i ? ' class="rec-sec"' : '') + '><h3>施工品質缺失處理改善暨追蹤紀錄表</h3><p class="no">編號：' + (codes(p).H[r.id] || '') + '</p>' +
+      return '<section' + (i ? ' class="rec-sec"' : '') + openAttr(x) + '><h3>施工品質缺失處理改善暨追蹤紀錄表</h3><p class="no">編號：' + (codes(p).H[r.id] || '') + '</p>' +
         '<table class="trk"><colgroup><col style="width:16%"><col style="width:34%"><col style="width:16%"><col style="width:34%"></colgroup>' +
         '<tr><th>工程名稱</th><td colspan="3">' + esc(I.name || '') + '</td></tr>' +
         '<tr><th>工項名稱</th><td>' + esc(x.name) + '</td><th>位置</th><td>' + esc(x.loc) + '</td></tr>' +
@@ -3157,7 +3177,7 @@
     var paper = $('paper'); paper.className = 'paper sum-paper';
     paper.innerHTML = pages || '<p class="pv-empty">截至本日尚無缺失紀錄。</p>';
     fillImgs(paper);
-    $('printHint').textContent = '每項缺失一頁。照片說明含「改善後」的會放在右側「改善後」欄。紙張選 A4 直式。';
+    $('printHint').textContent = '每項缺失一頁。照片說明含「改善後」的會放在右側「改善後」欄。紙張選 A4 直式。' + '　點表格中的列（追蹤紀錄為整頁）可直接開啟那張表單，修改或填複驗。';
     setDocName('缺失改善追蹤紀錄表_' + (I.name || '') + '_截至' + roc(to, '.'));
   }
   function renderSumPrint() {
@@ -3178,7 +3198,7 @@
       if (!list.length) return '<p class="sum-none">截至本日尚無紀錄。</p>';
       return '<table class="sum"><colgroup>' + cols.map(function (c) { return '<col style="width:' + c[1] + '">'; }).join('') + '</colgroup><thead><tr>' +
         cols.map(function (c) { return '<th>' + c[0] + '</th>'; }).join('') + '</tr></thead><tbody>' +
-        list.map(function (x, i) { return '<tr' + (x.date < from ? ' class="prev"' : '') + '><td class="c">' + (i + 1) + '</td>' + cell(x) + '</tr>'; }).join('') + '</tbody></table>';
+        list.map(function (x, i) { return '<tr' + (x.date < from ? ' class="prev"' : '') + openAttr(x) + '><td class="c">' + (i + 1) + '</td>' + cell(x) + '</tr>'; }).join('') + '</tbody></table>';
     };
     var COLS = [['項次', '7%'], ['項目名稱', '37%'], ['位置', '20%'], ['抽驗日期', '16%'], ['檢查結果', '20%']];
     var basic = function (x) { return '<td>' + esc(x.name) + '</td><td class="c">' + esc(x.loc) + '</td><td class="c">' + roc(x.date, '/') + '</td><td class="c">' + RES[x.st] + '</td>'; };
@@ -3195,7 +3215,7 @@
       sumSubmit(p, to) +
       foot();
     bindOut(sumOut, 't'); $('pvParts').hidden = true; $('pvBlankNote').hidden = true; $('btnMovePv').hidden = true; $('outAt').closest('.out-at').hidden = false;
-    $('printHint').textContent = '紙張選 A4 直式、邊界「預設」。「另存 PDF」會直接下載檔案，不經過列印視窗。';
+    $('printHint').textContent = '紙張選 A4 直式、邊界「預設」。「另存 PDF」會直接下載檔案，不經過列印視窗。' + '　點表格中的列（追蹤紀錄為整頁）可直接開啟那張表單，修改或填複驗。';
     show('vPreview');
     setDocName('抽查總表_' + (I.name || '') + '_截至' + roc(to, '.'));
   }

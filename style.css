@@ -891,3 +891,6 @@ button.kpi{cursor:pointer}
 .fp-thumb img{max-width:100%;max-height:100%;object-fit:contain}
 .fp-acts{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .fp-msg{margin:4px 0 0;font-size:13px;color:var(--ink2);overflow-wrap:anywhere}
+/* 總表可點列（v79）：只在螢幕、滑鼠移上時提示 */
+@media screen and (hover:hover){#paper [data-open]{cursor:pointer}#paper tr[data-open]:hover td{background:#fff4d6}#paper section[data-open]:hover{outline:2px solid #e8b931;outline-offset:2px}}
+#phasedFix.flash,#singleResult.flash{outline:3px solid #e5383b;outline-offset:2px}
