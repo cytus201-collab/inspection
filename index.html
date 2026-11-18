@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300&display=swap">
-<link rel="stylesheet" href="style.css?v=79">
+<link rel="stylesheet" href="style.css?v=80">
 </head>
 <body>
 
@@ -139,6 +139,7 @@
     </summary>
     <p class="muted">這裡的資料會自動帶入每一張抽查表的表頭與簽名欄。</p>
     <div class="grid g3" id="infoForm"></div>
+    <div id="numForm"></div>
     <div class="btn-row between">
       <button type="button" class="btn danger sm" id="btnDelProject">刪除此工程</button>
     </div>
@@ -168,7 +169,7 @@
     </div>
     <div class="auto-line" id="autoLine"></div>
     <div class="grid">
-      <label class="f">編號（依日期自動）<input id="docNo" readonly tabindex="-1"></label>
+      <label class="f">編號（依工程設定自動）<input id="docNo" readonly tabindex="-1"></label>
       <label class="f">檢查位置<input id="location" placeholder="例：3F 會議室東側"></label>
       <label class="f">檢查日期<input id="checkDate" type="date"></label>
     </div>
@@ -647,9 +648,9 @@
   </div>
 </div>
 
-<script src="data.js?v=79"></script>
-<script src="mat-parse.js?v=79"></script>
-<script src="cloud.js?v=79"></script>
-<script src="app.js?v=79"></script>
+<script src="data.js?v=80"></script>
+<script src="mat-parse.js?v=80"></script>
+<script src="cloud.js?v=80"></script>
+<script src="app.js?v=80"></script>
 </body>
 </html>

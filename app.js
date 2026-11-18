@@ -134,12 +134,57 @@
         if (w.kind !== 'photo' && w.kind !== 'archrep' && w.kind !== 'fixphoto') { var st = recState(w, r); if (st === 'ng' || st === 'fixed') L.H.push(r); }
       });
     });
-    var m = { G: {}, F: {}, I: {}, L: {}, H: {} };
-    Object.keys(L).forEach(function (k) { L[k].sort(function (a, b) { return codeKey(a) < codeKey(b) ? -1 : 1; }).forEach(function (r, i) { m[k][r.id] = k + '-' + ('00' + (i + 1)).slice(-3); }); });
+    var m = { G: {}, F: {}, I: {}, L: {}, H: {} }, nc = numCfg(p);
+    Object.keys(L).forEach(function (k) { L[k].sort(function (a, b) { return codeKey(a) < codeKey(b) ? -1 : 1; }).forEach(function (r, i) { m[k][r.id] = nc.mode === 'none' ? '' : fmtCode(nc, k, i + nc.start, r); }); });
     codeCache = { p: p, m: m }; return m;
   }
+  /* 每個工程各自的編號設定：系統自動編號（格式可自訂，依日期流水號）或不印編號（手寫） */
+  var NUM_DEF = { mode: 'auto', fmt: '{類別}-{流水號}', cats: { G: 'G', F: 'F', I: 'I', L: 'L', H: 'H' }, prefix: '', digits: 3, start: 1 };
+  var NUM_CAT = [['G', '施工抽查'], ['F', '材料抽驗'], ['I', '監造報告'], ['L', '施工照片'], ['H', '缺失追蹤']];
+  function numCfg(p) {
+    var c = (p && p.info && p.info.num) || {}, d = NUM_DEF;
+    return { mode: c.mode === 'none' ? 'none' : 'auto', fmt: c.fmt || d.fmt, cats: Object.assign({}, d.cats, c.cats || {}), prefix: c.prefix || '', digits: Math.min(6, Math.max(1, +c.digits || d.digits)), start: Math.max(1, +c.start || 1) };
+  }
+  function fmtCode(nc, k, n, r) {
+    var num = ('000000' + n).slice(-nc.digits), yr = r && r.checkDate ? String(r.checkDate.slice(0, 4) - 1911) : '';
+    return nc.fmt.replace(/\{類別\}/g, nc.cats[k] || k).replace(/\{前綴\}/g, nc.prefix).replace(/\{流水號\}/g, num).replace(/\{年\}/g, yr);
+  }
+  function numHtml(p) {
+    var c = numCfg(p), auto = c.mode === 'auto';
+    var cat = NUM_CAT.map(function (x) { return '<label class="num-cat">' + x[1] + '<input data-num="cat" data-k="' + x[0] + '" value="' + esc(c.cats[x[0]]) + '"></label>'; }).join('');
+    return '<div class="num-box"><h3 class="h small">表單編號（本工程）</h3>' +
+      '<label class="chk"><input type="radio" name="numMode" data-num="mode" value="auto"' + (auto ? ' checked' : '') + '><span>系統自動編號（依檢查日期流水號）</span></label>' +
+      '<div class="num-auto"' + (auto ? '' : ' hidden') + '>' +
+      '<label class="f">格式<input data-num="fmt" value="' + esc(c.fmt) + '"></label>' +
+      '<p class="muted">可用：{類別}、{流水號}、{前綴}、{年}（民國年），其餘文字照打，例如「{前綴}-{類別}-{年}-{流水號}」。</p>' +
+      '<div class="num-cats">' + cat + '</div>' +
+      '<div class="grid g3"><label class="f">前綴<input data-num="prefix" value="' + esc(c.prefix) + '" placeholder="例：TC"></label>' +
+      '<label class="f">流水號位數<input data-num="digits" type="number" min="1" max="6" value="' + c.digits + '"></label>' +
+      '<label class="f">起始號<input data-num="start" type="number" min="1" value="' + c.start + '"></label></div>' +
+      '<p class="num-pv">預覽：' + ['G', 'F', 'I'].map(function (k) { return esc(fmtCode(c, k, c.start, { checkDate: today() })); }).join('、') + '</p></div>' +
+      '<label class="chk"><input type="radio" name="numMode" data-num="mode" value="none"' + (auto ? '' : ' checked') + '><span>不印編號（印出後手寫）</span></label>' +
+      '<p class="muted num-note">選「不印編號」時：所有表單的「編號：」留空、照片頁不印對應編號、檔名與系統畫面也不顯示編號；排序仍依日期。</p></div>';
+  }
+  $('numForm').addEventListener('input', numEdit);
+  $('numForm').addEventListener('change', numEdit);
+  function numEdit(e) {
+    var t = e.target, k = t.dataset.num; if (!k) return;
+    var p = proj(cur.pid); if (!p) return;
+    var c = p.info.num || (p.info.num = {});
+    if (k === 'mode') { if (!t.checked) return; c.mode = t.value; }
+    else if (k === 'cat') { c.cats = c.cats || {}; c.cats[t.dataset.k] = t.value.trim(); }
+    else c[k] = t.value;
+    save();
+    if (k === 'mode') { $('numForm').innerHTML = numHtml(p); }
+    else { var pv = document.querySelector('#numForm .num-pv'), nc = numCfg(p); if (pv) pv.textContent = '預覽：' + ['G', 'F', 'I'].map(function (x) { return fmtCode(nc, x, nc.start, { checkDate: today() }); }).join('、'); }
+  }
   function recCode(p, w, r) { var c = codeCat(w), m = codes(p); return c ? m[c][r.id] || '' : m.L[r.id] || ''; }
-  function dispNo(p, w, r) { return recCode(p, w, r) || (w && w.kind === 'fixphoto' ? (r.location || '缺失改善') : r.draft ? '確認後編號' : ''); }
+  function dispNo(p, w, r) {
+    var c = recCode(p, w, r); if (c) return c;
+    if (w && w.kind === 'fixphoto') return r.location || '缺失改善';
+    if (r.draft) return numCfg(p).mode === 'none' ? '草稿' : '確認後編號';
+    return roc(r.checkDate || '', '.') + (r.location ? ' ' + r.location : '');
+  }
   function matById(p, mid) { return p.mats.filter(function (m) { return m.id === mid; })[0]; }
   function cell(r, key) { return r.res[key] || (r.res[key] = { r: '', note: '' }); }
   function k(g, i) { return g + '-' + i; }
@@ -613,6 +658,7 @@
 
     renderCal(p);
     $('infoForm').innerHTML = INFO_FIELDS.map(function (f) { return fieldHtml('i_', f, I[f.k]); }).join('');
+    $('numForm').innerHTML = numHtml(p);
     $('infoCard').open = !I.name || !!cur.focus;
     $('infoSaved').textContent = saveMsg || '已自動儲存';
     renderTrash('trashBox', p.trash); $('trashMsg').textContent = '';
@@ -795,7 +841,7 @@
     $('tplRow').hidden = w.kind === 'irregular' || photoOnly; $('tplMsg').textContent = '';
     $('signCard').hidden = photoOnly;
     ['location', 'checkDate', 'fixDate', 'fixPerson'].forEach(function (id) { $(id).value = r[id] || ''; });
-    $('docNo').value = w.kind === 'fixphoto' ? '（本表不編號）' : dispNo(p, w, r);
+    $('docNo').value = w.kind === 'fixphoto' ? '（本表不編號）' : numCfg(p).mode === 'none' ? '（本工程設定不印編號）' : dispNo(p, w, r);
     $('fixPerson').placeholder = I.inspector || '';
     document.querySelectorAll('input[name="fix"]').forEach(function (x) { x.checked = x.value === r.fix; });
     $('sigInspectorLbl').textContent = (single ? '監造現場人員' : '監造人員') + (I.inspector ? '（' + I.inspector + '）' : '');
@@ -1256,10 +1302,10 @@
     }
     var toPreview = function (ok2) {
       var cat = codeCat(w);
-      if (ok2 !== true && cat && (r.draft || r.codeDate !== r.checkDate)) {
+      if (ok2 !== true && cat && numCfg(proj(cur.pid)).mode !== 'none' && (r.draft || r.codeDate !== r.checkDate)) {
         var p0 = proj(cur.pid), me = codeKey(r), later = 0;
         Object.keys(p0.recs).forEach(function (wid) { if (codeCat(WORK[wid]) !== cat) return; p0.recs[wid].forEach(function (x) { if (x !== r && !x.draft && codeKey(x) > me) later++; }); });
-        if (later) return ask('編號會往後調整', '這張（' + roc(r.checkDate, '.') + '）比已確認的 ' + later + ' 張日期早，那 ' + later + ' 張的 ' + cat + ' 編號會各往後移一號；已印出的請重印。', '返回修改', '確認並繼續', function () { toPreview(true); });
+        if (later) return ask('編號會往後調整', '這張（' + roc(r.checkDate, '.') + '）比已確認的 ' + later + ' 張日期早，那 ' + later + ' 張的' + (numCfg(proj(cur.pid)).cats[cat] || cat) + '類編號會各往後移一號；已印出的請重印。', '返回修改', '確認並繼續', function () { toPreview(true); });
       }
       r.codeDate = r.checkDate;
       delete r.draft; if (hasStd(w) && !r.snap) r.snap = snapOf(w, r); save();
