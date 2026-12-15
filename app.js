@@ -163,7 +163,7 @@
       '<label class="f">起始號<input data-num="start" type="number" min="1" value="' + c.start + '"></label></div>' +
       '<p class="num-pv">預覽：' + ['G', 'F', 'I'].map(function (k) { return esc(fmtCode(c, k, c.start, { checkDate: today() })); }).join('、') + '</p></div>' +
       '<label class="chk"><input type="radio" name="numMode" data-num="mode" value="none"' + (auto ? '' : ' checked') + '><span>不印編號（印出後手寫）</span></label>' +
-      '<p class="muted num-note">選「不印編號」時：所有表單的「編號：」留空、照片頁不印對應編號、檔名與系統畫面也不顯示編號；排序仍依日期。</p></div>';
+      '<p class="muted num-note">選「不印編號」時：所有表單的「編號：」留空、照片頁不印 L 編號、檔名與系統畫面也不顯示編號；排序仍依日期。</p></div>';
   }
   $('numForm').addEventListener('input', numEdit);
   $('numForm').addEventListener('change', numEdit);
@@ -3511,14 +3511,14 @@
   function photoPages(w, r) {
     var items = r.photos || []; if (!items.length) return '';
     var head = esc(photoTitle(w)) + ' ' + roc(r.checkDate, '.'), out = '';
-    var pp = proj(cur.pid), lno = pp ? codes(pp).L[r.id] || '' : '', gno = pp && codeCat(w) ? recCode(pp, w, r) : '';
+    var pp = proj(cur.pid), lno = pp ? codes(pp).L[r.id] || '' : '';
     var img = function (x) { return '<td class="ph-img">' + (x ? '<img alt="" data-img="' + x.id + '">' : '') + '</td>'; };
     var cap = function (x) { return '<td class="ph-cap">' + (x ? esc(x.cap) : '') + '</td>'; };
     for (var i = 0, pn = 1; i < items.length; i += 6, pn++) {
       var pg = items.slice(i, i + 6), rows = '';
       for (var k2 = 0; k2 < 3; k2++) rows += '<tr>' + img(pg[k2 * 2]) + img(pg[k2 * 2 + 1]) + '</tr><tr>' + cap(pg[k2 * 2]) + cap(pg[k2 * 2 + 1]) + '</tr>';
       out += '<section class="ph-page"><h3>' + head + '</h3><table class="ph"><colgroup><col style="width:50%"><col style="width:50%"></colgroup>' + rows + '</table>' +
-        '<div class="ph-pno">照片 ' + pn + ' / ' + Math.ceil(items.length / 6) + (lno ? '　' + lno + (gno ? '（對應 ' + gno + '）' : '') : '') + '</div></section>';
+        '<div class="ph-pno">照片 ' + pn + ' / ' + Math.ceil(items.length / 6) + (lno ? '　' + lno : '') + '</div></section>';
     }
     return out;
   }
